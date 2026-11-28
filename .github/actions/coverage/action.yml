@@ -45,13 +45,17 @@ runs:
       with:
         path: ${{ runner.temp }}/formal-coverage-build
         key: formal-coverage-${{ runner.os }}-${{ github.action_ref }}
-    - name: Build pinned formal-coverage
+    - id: build
+      name: Build pinned formal-coverage
       shell: bash
       env:
         KIT_ROOT: ${{ steps.source.outputs.root }}
       run: |
         mkdir -p logs/ci-kit
-        cargo build --release --locked --manifest-path "$KIT_ROOT/Cargo.toml" --target-dir "$RUNNER_TEMP/formal-coverage-build" > logs/ci-kit/build.log 2>&1 || { tail -n 40 logs/ci-kit/build.log; exit 1; }
+        cargo build --release --locked --manifest-path "$KIT_ROOT/Cargo.toml" --target-dir "$RUNNER_TEMP/formal-coverage-build" > logs/ci-kit/build.log 2>&1 || {
+          "$KIT_ROOT/ci/report-failure.sh" --build logs/ci-kit/build.log "$GITHUB_STEP_SUMMARY"
+          exit 1
+        }
     - name: Fetch recorded floor (floor "recorded" only)
       if: inputs.config != ''
       shell: bash
@@ -86,8 +90,7 @@ runs:
           --baseline "$BASELINE" --coverage "$COVERAGE" --config "$CONFIG" \
           --enforce-ratchet="$ENFORCE_RATCHET" --base "$base" --output "$GITHUB_WORKSPACE/target/coverage-ci" \
           > logs/ci-kit/coverage.log 2>&1 || {
-            tail -n 40 logs/ci-kit/coverage.log
-            grep '^coverage FAIL:' logs/ci-kit/coverage.log | tail -n 1 || true
+            "$KIT_ROOT/ci/report-failure.sh" logs/ci-kit/coverage.log "$GITHUB_STEP_SUMMARY"
             exit 1
           }
         if [ "$ENFORCE_RATCHET" = false ]; then head -n 1 "$GITHUB_WORKSPACE/target/coverage-ci/summary.md"; fi
@@ -100,10 +103,6 @@ runs:
       run: |
         if [ "$ENFORCE_RATCHET" = false ]; then RESULT=not-enforced; fi
         echo "result=$RESULT" >> "$GITHUB_OUTPUT"
-    - name: Record coverage failure in job summary
-      if: failure()
-      shell: bash
-      run: echo 'Coverage failed. See the blocking step and coverage artifact logs; no passing ratchet is claimed.' >> "$GITHUB_STEP_SUMMARY"
     - name: Stage badges including failed ratchets
       if: always() && steps.source.outcome == 'success' && (steps.measure.outcome != 'success' || steps.ratchet.outputs.result != 'not-enforced')
       shell: bash
@@ -144,3 +143,7 @@ runs:
         name: ${{ inputs.artifact-name }}-record
         path: target/coverage-ci/record/*
         if-no-files-found: ignore
+    - name: Record coverage failure in job summary
+      if: failure() && steps.build.outputs.reason_written != 'true' && steps.measure.outputs.reason_written != 'true'
+      shell: bash
+      run: echo 'Coverage failed. See the blocking step and coverage artifact logs; no passing ratchet is claimed.' >> "$GITHUB_STEP_SUMMARY"

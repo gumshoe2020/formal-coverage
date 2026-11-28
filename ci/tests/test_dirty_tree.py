@@ -144,10 +144,15 @@ class DirtyTreeTests(unittest.TestCase):
         result = gitenv.run(['bash', '-c', '"$@" ' + redirection + handler, 'action',
                              sys.executable, '-c', runner, '--tool', str(self.repo.tool),
                              '--workspace', '.', '--base', self.repo.base],
-                            cwd=self.repo.work, capture_output=True, text=True)
+                            cwd=self.repo.work, env=dict(gitenv.clean_env(), KIT_ROOT=str(ROOT),
+                                                         GITHUB_STEP_SUMMARY=str(self.repo.work.parent / "summary"),
+                                                         GITHUB_OUTPUT=str(self.repo.work.parent / "outputs")),
+                            capture_output=True, text=True)
         verdict = 'coverage FAIL: security code changed without increasing proven share'
         self.assertEqual(result.returncode, 1)
         self.assertEqual((logs / 'coverage.log').read_text().splitlines()[-1], verdict)
+        self.assertEqual((self.repo.work.parent / 'outputs').read_text(), 'reason_written=true\n')
+        self.assertEqual((self.repo.work.parent / 'summary').read_text().strip(), verdict)
         self.assertEqual(result.stdout.splitlines()[-2:], [verdict, verdict])
 
     def test_action_log_files_are_exempt_by_exact_path_only(self):

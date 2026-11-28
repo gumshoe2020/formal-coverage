@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.13.1 — 2026-11-28
+
+The coverage action now shows the failure reason on the GitHub run page and in
+the job summary. It shortens long lines in the displayed log and keeps the full
+build and coverage logs in the artifact.
+
 ## 1.13.0 — 2026-11-26
 
 New features; existing numbers and ratchet inputs do not change.
