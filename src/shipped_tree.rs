@@ -150,6 +150,7 @@ fn lines_outside(dependency: &crate::Dependency, receipt: &TotalsReceipt) -> Res
         receipt.shipped_files_sloc,
         dependency.sloc
     );
+    // Cannot underflow: the first ensure! above requires receipt.total <= dependency.sloc.
     Ok(dependency.sloc - receipt.total)
 }
 

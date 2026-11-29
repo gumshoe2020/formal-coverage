@@ -257,11 +257,18 @@ pub(crate) fn apply(
                 ]
                 .contains(&input.kind.as_str())
         }) {
-            if unit.security {
-                input.sloc_into_security -= unit.sloc;
+            let moved = if unit.security {
+                &mut input.sloc_into_security
             } else {
-                input.sloc_out_of_security -= unit.sloc;
-            }
+                &mut input.sloc_out_of_security
+            };
+            *moved = moved.checked_sub(unit.sloc).with_context(|| {
+                format!(
+                    "input {} {}: removing unshipped unit {} ({}:{}) would take its {} moved \
+                     lines below zero ({} lines recorded)",
+                    input.kind, input.key, unit.id, unit.file, unit.line, unit.sloc, *moved
+                )
+            })?;
         }
     }
     report.units.retain(|u| !dropped.contains(&u.file));

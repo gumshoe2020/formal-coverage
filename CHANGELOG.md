@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.13.2 — 2026-11-28
+
+A function with a long hax proof attribute (for example an `fstar::before` raw
+string) could get a huge line count: blank lines inside the string counted as
+proof lines but not as code lines, and taking more proof lines out than there
+were code lines wrapped the count around. Proof lines now count only lines
+that also count as code, so a function's count can no longer go below zero; if
+it ever would, the run stops with an error naming the function. The coverage
+ratchet now rejects a recorded baseline or a measurement whose line count for a
+function is larger than the function itself, says which record is invalid,
+and asks for it to be re-recorded.
+
 ## 1.13.1 — 2026-11-28
 
 The coverage action now shows the failure reason on the GitHub run page and in

@@ -104,6 +104,23 @@ def changed_spans(diff):
     return removed, added
 
 
+RE_RECORD = {
+    'merge-base floor': 're-record the baseline',
+    'measurement': 'measure again with formal-coverage 1.13.2 or later',
+}
+
+
+def check_inventory_sloc(record, unit):
+    """Reject an inventory entry whose SLoC cannot count lines of its own span."""
+    sloc, span = unit['sloc'], unit['end_line'] - unit['line'] + 1
+    where = f"{unit['id']} ({unit['file']}:{unit['line']}) in the {record}"
+    if type(sloc) is not int or sloc < 0:
+        raise ValueError(f'invalid inventory SLoC for {where}: {sloc!r}')
+    if sloc > span:
+        raise ValueError(f'invalid inventory SLoC for {where}: {sloc} exceeds span {span}; the record '
+                         f'was written by a kit with the wrapping bug, {RE_RECORD[record]}')
+
+
 def deletion_obstacle(floor, measured, report, diff):
     if floor['schema'] != 2:
         return 'merge-base floor lacks per-unit statuses'
@@ -116,11 +133,10 @@ def deletion_obstacle(floor, measured, report, diff):
     def key(unit):
         return unit['file'], unit['id']
 
-    for data in (floor, measured):
+    for record, data in (('merge-base floor', floor), ('measurement', measured)):
         counts = Counter()
         for u in data['inventory']:
-            if type(u['sloc']) is not int or u['sloc'] < 0:
-                raise ValueError('invalid inventory SLoC')
+            check_inventory_sloc(record, u)
             counts['proven' if u['status'] in PROVEN else
                    'tested' if u['status'] == 'tested' else 'unverified'] += u['sloc']
         if any(counts[k] != data[k] for k in ('proven', 'tested', 'unverified')):

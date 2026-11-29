@@ -212,26 +212,53 @@ pub(crate) fn inline_lines(stream: TokenStream, source_lines: &[&str]) -> BTreeS
         .collect()
 }
 
-pub(crate) fn inline_sloc(stream: TokenStream, source_lines: &[&str]) -> usize {
-    inline_lines(stream, source_lines).len()
+/// Number of proof lines that the unit's SLoC also counts. Proof tokens can cover lines
+/// SLoC skips (blank lines inside a multiline string literal), so counting only the
+/// intersection keeps `ghost_sloc <= sloc` by construction.
+pub(crate) fn counted_ghost_sloc(
+    ghost: &BTreeSet<usize>,
+    unit_source: &str,
+    first_line: usize,
+) -> usize {
+    crate::unit_sloc_lines(unit_source, first_line)
+        .intersection(ghost)
+        .count()
 }
 
-pub(crate) fn apply(report: &mut crate::Report, mode: GhostLines) {
+pub(crate) fn apply(report: &mut crate::Report, mode: GhostLines) -> anyhow::Result<()> {
     report.ghost_lines = mode;
     for u in &mut report.units {
-        if u.first_party && u.category == crate::Category::Runtime {
-            u.inline_proof_sloc = if mode == GhostLines::Separate {
-                u.ghost_sloc
-            } else {
-                0
-            };
-            u.sloc -= u.inline_proof_sloc;
-            u.runtime_sloc = u.sloc;
-        } else {
-            u.runtime_sloc = 0;
-            u.inline_proof_sloc = 0;
-        }
+        apply_unit(u, mode)?;
     }
+    Ok(())
+}
+
+fn apply_unit(u: &mut crate::Unit, mode: GhostLines) -> anyhow::Result<()> {
+    if !(u.first_party && u.category == crate::Category::Runtime) {
+        u.runtime_sloc = 0;
+        u.inline_proof_sloc = 0;
+        return Ok(());
+    }
+    // Checked in both modes: the proof ratio re-derives either mode from ghost_sloc.
+    let separate_sloc = u.sloc.checked_sub(u.ghost_sloc).ok_or_else(|| {
+        anyhow::anyhow!(
+            "unit {} ({}:{}): its {} inline proof lines exceed its {} lines of code; \
+             subtracting them would wrap below zero",
+            u.id,
+            u.file,
+            u.line,
+            u.ghost_sloc,
+            u.sloc
+        )
+    })?;
+    if mode == GhostLines::Separate {
+        u.inline_proof_sloc = u.ghost_sloc;
+        u.sloc = separate_sloc;
+    } else {
+        u.inline_proof_sloc = 0;
+    }
+    u.runtime_sloc = u.sloc;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -254,6 +281,50 @@ fn f()
 }
 "#;
         let lines: Vec<_> = source.lines().collect();
-        assert_eq!(super::inline_sloc(source.parse().unwrap(), &lines), 4);
+        assert_eq!(
+            super::inline_lines(source.parse().unwrap(), &lines).len(),
+            4
+        );
+    }
+
+    #[test]
+    fn ghost_lines_outside_counted_lines_count_zero() {
+        // Line 2 is a comment, line 3 is blank and line 9 is outside the unit.
+        let source = "fn f() -> u8 {\n    // comment\n\n    1\n}";
+        let ghost = [2, 3, 9].into_iter().collect();
+        assert_eq!(super::counted_ghost_sloc(&ghost, source, 1), 0);
+        // The same lines shifted to a unit starting on line 11.
+        let shifted = [12, 13, 19].into_iter().collect();
+        assert_eq!(super::counted_ghost_sloc(&shifted, source, 11), 0);
+        let counted = [11, 14].into_iter().collect();
+        assert_eq!(super::counted_ghost_sloc(&counted, source, 11), 2);
+    }
+
+    fn unit(sloc: usize, ghost_sloc: usize) -> crate::Unit {
+        serde_json::from_value(serde_json::json!({
+            "id": "c::m::f", "crate_name": "c", "module": "m", "name": "f",
+            "file": "src/m.rs", "line": 17, "end_line": 20, "sloc": sloc,
+            "ghost_sloc": ghost_sloc, "first_party": true, "security": true,
+            "status": "unverified", "category": "runtime", "verus": false,
+            "proof_scope": null,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn inconsistent_unit_fails_loudly_instead_of_wrapping() {
+        for mode in [super::GhostLines::Separate, super::GhostLines::Runtime] {
+            let mut u = unit(81, 90);
+            let error = super::apply_unit(&mut u, mode).unwrap_err().to_string();
+            assert_eq!(
+                error,
+                "unit c::m::f (src/m.rs:17): its 90 inline proof lines exceed its 81 lines of \
+                 code; subtracting them would wrap below zero"
+            );
+            assert_eq!(u.sloc, 81, "{mode:?}");
+        }
+        let mut u = unit(81, 81);
+        super::apply_unit(&mut u, super::GhostLines::Separate).unwrap();
+        assert_eq!((u.sloc, u.runtime_sloc, u.inline_proof_sloc), (0, 0, 81));
     }
 }

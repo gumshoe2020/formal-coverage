@@ -198,6 +198,8 @@ fn runtime_lines(u: &Unit, mode: GhostLines, current: GhostLines) -> (usize, usi
     } else {
         0
     };
+    // Cannot underflow: `legacy` is the unit's SLoC before ghost::apply, which fails the run
+    // for any first-party runtime unit whose ghost_sloc exceeds it, in either mode.
     (legacy - inline, inline)
 }
 /// How much of the proven runtime code is proven only to be free of panics, overflows and

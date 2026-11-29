@@ -114,7 +114,7 @@ pub fn analyze_with(root: &Path, options: &Options) -> Result<Report> {
         }
     }
     crate::hax::apply(&mut report, root)?;
-    crate::ghost::apply(&mut report, options.ghost_lines);
+    crate::ghost::apply(&mut report, options.ghost_lines)?;
     let path = options
         .config
         .clone()

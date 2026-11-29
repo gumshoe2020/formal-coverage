@@ -106,6 +106,31 @@ class DeletionShareTests(unittest.TestCase):
         with self.assertRaisesRegex(RatchetFailure, 'merge-base floor lacks per-unit statuses'):
             self.compare(report(4063, functional=12), floor)
 
+    def test_wrapped_or_oversized_inventory_sloc_is_an_invalid_record(self):
+        wrapped = 2**64 - 9  # bertie hash_empty: 81 - 90 lines in a u64
+        for record, sloc, message in [
+            ('floor', wrapped, rf'^invalid inventory SLoC for f \(parser.rs:1\) in the merge-base floor: '
+             rf'{wrapped} exceeds span 65; the record was written by a kit with the wrapping bug, '
+             r're-record the baseline$'),
+            ('measurement', wrapped, rf'^invalid inventory SLoC for f \(parser.rs:1\) in the measurement: '
+             rf'{wrapped} exceeds span 63; .*measure again with formal-coverage 1.13.2'),
+            ('floor', 66, r'f \(parser.rs:1\) in the merge-base floor: 66 exceeds span 65;'),
+            ('floor', -1, r'f \(parser.rs:1\) in the merge-base floor: -1$'),
+        ]:
+            floor, measured = baseline(report()), report(4063, functional=12)
+            unit = floor['inventory'][0] if record == 'floor' else measured['units'][0]
+            self.assertEqual(unit['id'], 'f')
+            unit['sloc'] = sloc
+            with self.subTest(record=record, sloc=sloc), self.assertRaisesRegex(ValueError, message) as caught:
+                check(floor, baseline(measured), measured, PATCH)
+            self.assertNotIsInstance(caught.exception, RatchetFailure)
+
+    def test_inventory_that_does_not_add_up_is_still_a_mismatch(self):
+        floor = baseline(report())
+        floor['inventory'][0]['sloc'] -= 1
+        with self.assertRaisesRegex(ValueError, '^inventory does not explain security totals$'):
+            self.compare(report(4063, functional=12), floor)
+
     def test_demotion_hidden_by_deletion(self):
         r = report(4063, functional=12)
         # Demote a two-line proven unit and remove two previously unverified lines.

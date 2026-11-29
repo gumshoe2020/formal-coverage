@@ -879,6 +879,7 @@ fn trusted_item_sloc(source: &str, line: usize) -> usize {
         }
         None
     }
+    // `end` returns the end line of a token after one that starts on `line`, so `last >= line`.
     let last = source
         .parse()
         .ok()

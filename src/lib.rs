@@ -886,6 +886,7 @@ fn walk(
                 }
                 if let Some(last_token) = tokens.get(end) {
                     let line = tokens[start].span().start().line;
+                    // `last` ends the token at `end >= start`, so `last >= line`.
                     let last = last_token.span().end().line;
                     let snippet = source_lines
                         .get(line - 1..)
@@ -923,7 +924,7 @@ fn walk(
                         sloc: sloc(&snippet),
                         runtime_sloc: sloc(&snippet),
                         inline_proof_sloc: 0,
-                        ghost_sloc: if verus { ghost::inline_sloc(text.clone(), source_lines) } else { 0 },
+                        ghost_sloc: if verus { ghost::counted_ghost_sloc(&ghost::inline_lines(text.clone(), source_lines), &snippet, line) } else { 0 },
                         fstar_annotation_sloc: 0,
                         fstar_cfg_hax: false,
                         fstar_cfg_hax_inline_sloc: 0,
@@ -1112,6 +1113,17 @@ pub(crate) fn non_doc_tokens(stream: TokenStream) -> impl Iterator<Item = TokenT
         }
         return Some(token);
     })
+}
+
+/// The file line numbers SLoC counts for a unit whose source starts on `first_line`.
+pub(crate) fn unit_sloc_lines(
+    source: &str,
+    first_line: usize,
+) -> std::collections::BTreeSet<usize> {
+    sloc_lines(source)
+        .into_iter()
+        .map(|n| n + first_line - 1)
+        .collect()
 }
 
 fn sloc_lines(source: &str) -> std::collections::BTreeSet<usize> {

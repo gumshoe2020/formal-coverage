@@ -337,18 +337,19 @@ pub(crate) fn apply(report: &mut crate::Report, root: &std::path::Path) -> anyho
                 .difference(&ownership.runtime)
                 .filter(|n| (u.line..=u.end_line).contains(n))
                 .count();
-            let hax_lines = ownership.lines(u.line, u.end_line);
+            let mut lines: BTreeSet<usize> =
+                ownership.lines(u.line, u.end_line).into_iter().collect();
             if u.verus {
                 let padded = format!("{}{}", "\n".repeat(u.line - 1), u.source);
-                if let Ok(stream) = padded.parse() {
-                    let mut lines =
-                        crate::ghost::inline_lines(stream, &source.lines().collect::<Vec<_>>());
-                    lines.extend(hax_lines);
-                    u.ghost_sloc = lines.len();
-                }
-            } else {
-                u.ghost_sloc = hax_lines.len();
+                let Ok(stream) = padded.parse() else {
+                    continue;
+                };
+                lines.extend(crate::ghost::inline_lines(
+                    stream,
+                    &source.lines().collect::<Vec<_>>(),
+                ));
             }
+            u.ghost_sloc = crate::ghost::counted_ghost_sloc(&lines, &u.source, u.line);
         }
     }
     report.unknown_hax_paths.sort();
