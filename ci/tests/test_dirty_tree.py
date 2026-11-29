@@ -21,6 +21,8 @@ UNGUARDED = (f'import sys; sys.path.insert(0, {str(ROOT / "ci")!r}); import run;
              'run.require_committed = lambda *args: None; run.main()')
 EXCEPTIONS = ('\n## Exceptions\n\n| Commit | Approving maintainer | Reason | Restoration obligation |\n'
               '| --- | --- | --- | --- |\n')
+# 1.13.3 names why the waiver did not apply; this fixture's table is empty.
+NO_ROWS = ' (exception not applied: "## Exceptions" table has no rows)'
 
 
 class CommittedRepo:
@@ -128,7 +130,8 @@ class DirtyTreeTests(unittest.TestCase):
         result, _ = self.repo.run()
         self.assertEqual(result.returncode, 1)
         self.assertNotIn('uncommitted', result.stderr)
-        self.assertEqual(result.stderr, 'coverage FAIL: security code changed without increasing proven share\n')
+        self.assertEqual(result.stderr, 'coverage FAIL: security code changed without increasing proven share'
+                         + NO_ROWS + '\n')
 
     def test_action_displays_failure_reason_after_report_tail(self):
         self.repo.edit_security_line()
@@ -148,7 +151,7 @@ class DirtyTreeTests(unittest.TestCase):
                                                          GITHUB_STEP_SUMMARY=str(self.repo.work.parent / "summary"),
                                                          GITHUB_OUTPUT=str(self.repo.work.parent / "outputs")),
                             capture_output=True, text=True)
-        verdict = 'coverage FAIL: security code changed without increasing proven share'
+        verdict = 'coverage FAIL: security code changed without increasing proven share' + NO_ROWS
         self.assertEqual(result.returncode, 1)
         self.assertEqual((logs / 'coverage.log').read_text().splitlines()[-1], verdict)
         self.assertEqual((self.repo.work.parent / 'outputs').read_text(), 'reason_written=true\n')

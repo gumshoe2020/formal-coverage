@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.13.3 — 2026-11-29
+
+The coverage ratchet now reads maintainer exceptions only from a line that is
+exactly `## Exceptions`. Before, a mention of that text anywhere in COVERAGE.md,
+even inline in prose, was taken as the table, so a valid row below it was never
+seen. Two such heading lines are now an error, and the measured-coverage markers
+likewise count only at the start of a line outside code blocks. When the ratchet
+fails and no exception applies, the failure now says why: no heading, an empty
+table, no row for this range's commits, or an incomplete row.
+
 ## 1.13.2 — 2026-11-28
 
 A function with a long hax proof attribute (for example an `fstar::before` raw

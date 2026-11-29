@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 from coverage_metrics import baseline
-from coverage_section import END, START, measured_section
+from coverage_section import END, measured_section, measured_span
 
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('report', type=Path)
@@ -18,14 +18,14 @@ a = p.parse_args()
 r = json.loads(a.report.read_text())
 b = baseline(r)
 encoded = json.dumps(b, indent=2, sort_keys=True) + '\n'
-start, end = START, END
 proven_pct = b['proven'] / b['total'] * 100
 ratio = 'n/a' if b['proof_ratio'] is None else f"{b['proof_ratio']:.2f}"
 section = measured_section(b, r)
 baseline = a.baseline
 page = a.coverage
 text = page.read_text()
-updated = text[:text.index(start)] + section + text[text.index(end)+len(end):]
+start, end = measured_span(text)
+updated = text[:start] + section + text[end+len(END):]
 if a.check:
     if a.measured_baseline:
         a.measured_baseline.write_text(encoded)

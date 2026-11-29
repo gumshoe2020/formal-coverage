@@ -14,7 +14,7 @@ import sys
 from config import load
 from coverage_lib import RatchetFailure, check, validate_floor
 from coverage_metrics import baseline
-from coverage_section import END, START, measured_section
+from coverage_section import END, START, measured_section, measured_span
 
 HERE = Path(__file__).resolve().parent
 # Written by the coverage action at the checkout root before run.py starts.
@@ -150,9 +150,9 @@ def run(args):
     conclude(config, config_path, output, report, message, baseline_path, measured, args.enforce_ratchet)
 
 
-def verdict(enforce, floor, committed, report, diff, page, commits):
+def verdict(enforce, floor, committed, report, diff, page, commits, source):
     try:
-        errors = check(floor, committed, report, diff, page, commits)
+        errors = check(floor, committed, report, diff, page, commits, source)
     except RatchetFailure as exc:
         if enforce:
             raise
@@ -180,12 +180,13 @@ def ratchet_committed(args, workspace, output, report_path, report):
         validate_floor(committed)
         committed = json.loads(baseline_path.read_text())
     message = verdict(args.enforce_ratchet, floor, committed,
-                      report, diff, page, commits)
+                      report, diff, page, commits, args.coverage)
     if stale:
         message = 'ratchet FAIL: baseline.json or COVERAGE.md differs from measured report'
     (output / 'floor.json').write_text(json.dumps(floor, indent=2) + '\n')
     (output / 'diff.patch').write_text(diff + '\n')
-    measured = page.split(START, 1)[1].split(END, 1)[0]
+    start, end = measured_span(page)
+    measured = page[start + len(START):end]
     if stale:
         measured = measured_section(baseline(report), report).removeprefix(START).removesuffix(END)
     return message, baseline_path, measured
@@ -209,7 +210,7 @@ def ratchet_recorded(args, config, workspace, output, report):
     commits = git(workspace, 'rev-list', f'{base}..HEAD').splitlines()
     coverage = workspace / args.coverage
     page = coverage.read_text() if coverage.exists() else ''
-    message = verdict(args.enforce_ratchet, floor, snap, report, diff, page, commits)
+    message = verdict(args.enforce_ratchet, floor, snap, report, diff, page, commits, args.coverage)
     (output / 'floor.json').write_text(json.dumps(floor, indent=2) + '\n')
     (output / 'diff.patch').write_text(diff + '\n')
     return message, record / 'baseline.json', section.removeprefix(START).removesuffix(END)

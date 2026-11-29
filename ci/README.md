@@ -162,14 +162,18 @@ not from the other two rules. Deletions and pure source renames count. Diffs use
 
 Only an exact full SHA in the checked commit range, a named approving maintainer,
 a reason and restoration obligation in `## Exceptions` can waive those ratchet
-rules. Exceptions cannot waive stale/edited baseline checks or incomplete
+rules. The table is read from the one line that is exactly `## Exceptions`
+(mentions in prose or code blocks don't count) down to the next `#` or `##`
+heading; a second such heading line is an error. When no row applies, the
+`coverage FAIL:` line says why in `(exception not applied: …)`. Exceptions cannot waive stale/edited baseline checks or incomplete
 inventories. Human review authenticates approval and enforces restoration. The
 project must enable up-to-date PR checks to serialize competing floor changes.
 Missing base history or a missing base baseline fails closed; install the initial
 reviewed baseline before enabling this workflow. CI never commits to main.
 
 The writer preserves all text outside these markers (create a document containing
-both markers and a `## Exceptions` table before first use):
+both markers, each at the start of its own line, and a `## Exceptions` table
+before first use):
 
 ```markdown
 <!-- measured coverage: begin -->

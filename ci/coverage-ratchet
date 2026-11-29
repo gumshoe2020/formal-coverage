@@ -18,7 +18,8 @@ p.add_argument('--commit', action='append', default=[], help='full commit in the
 a = p.parse_args()
 try:
     errors = check(json.loads(a.floor.read_text()), json.loads(a.committed.read_text()),
-                   json.loads(a.report.read_text()), a.diff.read_text(), a.coverage.read_text(), a.commit)
+                   json.loads(a.report.read_text()), a.diff.read_text(), a.coverage.read_text(), a.commit,
+                   str(a.coverage))
 except (ValueError, KeyError, OSError, TypeError) as exc:
     print(f'ratchet FAIL: {exc}', file=sys.stderr)
     sys.exit(1)

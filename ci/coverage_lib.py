@@ -6,6 +6,7 @@ from fractions import Fraction
 import re
 
 from coverage_metrics import PROVEN, baseline, functional_lines, snapshot
+from coverage_section import unfenced_lines
 
 
 def share(data):
@@ -54,22 +55,75 @@ def touched(diff, inventories):
     return False
 
 
+EXCEPTIONS_HEADING = '## Exceptions'
+SECTION_END = re.compile(r'#{1,2}(?:\s|$)')
+SEPARATOR = re.compile(r':?-+:?')
+INCOMPLETE = 'is incomplete (needs approver, reason and restoration obligation)'
+
+
 def exception(markdown, commits):
     """An exact commit in the exceptions table, with a named approver and reason.
 
     Approval authenticity belongs to human review; text cannot attest identity.
     """
-    if '## Exceptions' not in markdown:
+    return exception_miss(markdown, commits) is None
+
+
+def exception_miss(markdown, commits, source='COVERAGE.md'):
+    """None when an exceptions row waives this range, otherwise why none does."""
+    section = exceptions_section(markdown)
+    if section is None:
+        return f'no "{EXCEPTIONS_HEADING}" heading in {source}'
+    rows = table_rows(section)
+    if not rows:
+        return f'"{EXCEPTIONS_HEADING}" table has no rows'
+    listed = [cells for cells in rows if cells[0] in commits]
+    if any(complete_row(cells) for cells in listed):
+        return None
+    if listed:
+        return f'row for {listed[0][0][:7]} {INCOMPLETE}'
+    return f"no row lists any of this range's commits ({short_shas(commits)})"
+
+
+def exceptions_section(markdown):
+    """Lines under the one `## Exceptions` heading line, or None without one."""
+    lines = list(unfenced_lines(markdown))
+    headings = [i for i, (_, _, line) in enumerate(lines) if line.rstrip() == EXCEPTIONS_HEADING]
+    if len(headings) > 1:
+        numbers = ', '.join(str(lines[i][0]) for i in headings)
+        raise ValueError(f'more than one "{EXCEPTIONS_HEADING}" heading (lines {numbers})')
+    if not headings:
+        return None
+    section = []
+    for _, _, line in lines[headings[0] + 1:]:
+        if SECTION_END.match(line):
+            break
+        section.append(line)
+    return section
+
+
+def table_rows(section):
+    """Cells of each table body row: header and separator rows are not rows."""
+    lines = [line.strip() for line in section if '|' in line]
+    cells = [[c.strip().strip('`') for c in line.strip('|').split('|')] for line in lines]
+    separator = [all(SEPARATOR.fullmatch(c) for c in row) for row in cells]
+    return [row for i, row in enumerate(cells)
+            if not separator[i] and not (i + 1 < len(cells) and separator[i + 1])]
+
+
+def complete_row(cells):
+    if len(cells) != 4:
         return False
-    table = markdown.split('## Exceptions', 1)[1].split('\n## ', 1)[0]
-    for line in table.splitlines():
-        cells = [c.strip().strip('`') for c in line.strip().strip('|').split('|')]
-        if len(cells) != 4:
-            continue
-        commit, approver, reason, restore = cells
-        if commit in commits and re.fullmatch(r'[0-9a-f]{40}', commit) and approver and reason and restore:
-            return True
-    return False
+    commit, approver, reason, restore = cells
+    return bool(re.fullmatch(r'[0-9a-f]{40}', commit) and approver and reason and restore)
+
+
+def short_shas(commits, limit=10):
+    commits = list(commits)
+    if not commits:
+        return 'the range has no commits'
+    shown = ', '.join(c[:7] for c in commits[:limit])
+    return shown + (f' and {len(commits) - limit} more' if len(commits) > limit else '')
 
 
 class RatchetFailure(ValueError):
@@ -195,7 +249,7 @@ def deletion_obstacle(floor, measured, report, diff):
     return None
 
 
-def check(floor, committed, report, diff, markdown='', commits=()):
+def check(floor, committed, report, diff, markdown='', commits=(), source='COVERAGE.md'):
     measured = baseline(report)
     if committed != measured:
         raise ValueError('committed baseline does not match measured report (stale or hand-edited)')
@@ -219,6 +273,7 @@ def check(floor, committed, report, diff, markdown='', commits=()):
         elif (current_share < previous_share and not deletion_only) or after <= before:
             errors.append(f'security code changed without increasing proven share or deepening proofs '
                           f'at equal share (functional security lines: {before} -> {after})')
-    if errors and not exception(markdown, commits):
-        raise RatchetFailure('; '.join(errors))
+    miss = exception_miss(markdown, commits, source) if errors else None
+    if miss:
+        raise RatchetFailure('; '.join(errors) + f' (exception not applied: {miss})')
     return errors

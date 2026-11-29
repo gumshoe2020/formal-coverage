@@ -1,9 +1,47 @@
 # SPDX-License-Identifier: Apache-2.0
 """Render the measured-coverage section of COVERAGE.md from a snapshot and report."""
+import re
+
 from coverage_metrics import proof_depth
 
 START = '<!-- measured coverage: begin -->'
 END = '<!-- measured coverage: end -->'
+FENCE = re.compile(r' {0,3}(`{3,}|~{3,})')
+
+
+def unfenced_lines(text):
+    """(line number, offset, line without its ending) for each line outside fenced code blocks."""
+    fence = None
+    offset = 0
+    for number, raw in enumerate(text.splitlines(keepends=True), 1):
+        line, start = raw.rstrip('\r\n'), offset
+        offset += len(raw)
+        match = FENCE.match(line)
+        if fence:
+            if match and match.group(1).startswith(fence) and not line[match.end():].strip():
+                fence = None
+        elif match:
+            fence = match.group(1)
+        else:
+            yield number, start, line
+
+
+def marker_offset(text, marker):
+    """Offset of the one line that starts with marker; prose and code blocks never match."""
+    found = [(number, start) for number, start, line in unfenced_lines(text) if line.startswith(marker)]
+    if not found:
+        raise ValueError(f'no line starts with {marker}')
+    if len(found) > 1:
+        raise ValueError(f'{marker} starts more than one line ({", ".join(str(n) for n, _ in found)})')
+    return found[0][1]
+
+
+def measured_span(text):
+    """Offsets of the begin marker and of the end marker around the measured section."""
+    start, end = marker_offset(text, START), marker_offset(text, END)
+    if end < start:
+        raise ValueError(f'{END} comes before {START}')
+    return start, end
 
 
 def measured_section(b, r):
