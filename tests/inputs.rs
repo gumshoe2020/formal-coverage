@@ -240,6 +240,10 @@ fn migrate_config_round_trips_scratch_server_overrides() {
     );
     let output = root.join("migrated.toml");
     let status = Command::new(env!("CARGO_BIN_EXE_formal-coverage"))
+        .env(
+            "FORMAL_COVERAGE_STD_TARGET_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/standard-library"),
+        )
         .args([
             "migrate-config",
             root.join("formal-coverage.toml").to_str().unwrap(),

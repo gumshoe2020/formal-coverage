@@ -44,6 +44,10 @@ struct Input {
     /// Replace `[ship] features` for this run (comma-separated).
     #[arg(long, value_delimiter = ',')]
     ship_features: Option<Vec<String>>,
+    /// rust-src `library` directory for standard library sizing (default: $FORMAL_COVERAGE_RUST_SRC,
+    /// else the toolchain sysroot's rust-src component).
+    #[arg(long)]
+    rust_src: Option<PathBuf>,
     /// Line-total receipts of dependencies, counted in the Shipped tree section.
     #[arg(long, num_args = 1..)]
     dependency_totals: Vec<PathBuf>,
@@ -109,6 +113,18 @@ fn run(input: &Input) -> anyhow::Result<formal_coverage::Report> {
             binary: input.binary.clone(),
             check_target_dir: input.check_target_dir.clone(),
             ship_features: input.ship_features.clone(),
+            count_standard_library: true,
+            rust_src: input.rust_src.clone().or_else(|| {
+                std::env::var_os(formal_coverage::standard_library::RUST_SRC_ENV).map(PathBuf::from)
+            }),
+            default_rust_src: std::env::var_os(
+                formal_coverage::standard_library::DEFAULT_RUST_SRC_ENV,
+            )
+            .map(PathBuf::from),
+            standard_library_target_dir: std::env::var_os(
+                formal_coverage::standard_library::TARGET_DIR_ENV,
+            )
+            .map(PathBuf::from),
         },
     )?;
     formal_coverage::apply_evidence_many(
@@ -138,6 +154,8 @@ fn run(input: &Input) -> anyhow::Result<formal_coverage::Report> {
             &input.workspace_dir,
             &input.dependency_totals,
         )?;
+    } else if report.standard_library.as_ref().is_some_and(|s| s.counted) {
+        formal_coverage::shipped_tree::refresh(&mut report);
     }
     let json = serde_json::to_value(&report)?;
     let mut document = json.as_object().unwrap().clone();

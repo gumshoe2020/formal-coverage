@@ -489,6 +489,10 @@ fn proof_hazards_remain_visible_and_fail_cli_gate() {
         let baseline_path = root.join("baseline.json");
         fs::write(&baseline_path, serde_json::to_vec(&baseline).unwrap()).unwrap();
         let output = Command::new(env!("CARGO_BIN_EXE_formal-coverage"))
+            .env(
+                "FORMAL_COVERAGE_STD_TARGET_DIR",
+                concat!(env!("CARGO_TARGET_TMPDIR"), "/standard-library"),
+            )
             .args([
                 "gate",
                 root.to_str().unwrap(),

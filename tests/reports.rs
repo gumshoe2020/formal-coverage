@@ -52,6 +52,10 @@ fn all_gate_conditions() {
 #[test]
 fn cli_gate_requires_at_least_one_explicit_threshold() {
     let output = Command::new(env!("CARGO_BIN_EXE_formal-coverage"))
+        .env(
+            "FORMAL_COVERAGE_STD_TARGET_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/standard-library"),
+        )
         .args(["gate", "fixtures/inventory"])
         .output()
         .unwrap();
@@ -100,6 +104,10 @@ fn cli_gate_requires_at_least_one_explicit_threshold() {
         ),
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_formal-coverage"))
+            .env(
+                "FORMAL_COVERAGE_STD_TARGET_DIR",
+                concat!(env!("CARGO_TARGET_TMPDIR"), "/standard-library"),
+            )
             .args(["gate", "fixtures/inventory"])
             .args(&thresholds)
             .output()
@@ -120,6 +128,10 @@ fn cli_exit_and_artifacts() {
     let json = format!("{dir}/report.json");
     let md = format!("{dir}/report.md");
     let output = Command::new(env!("CARGO_BIN_EXE_formal-coverage"))
+        .env(
+            "FORMAL_COVERAGE_STD_TARGET_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/standard-library"),
+        )
         .args([
             "report",
             "fixtures/inventory",
@@ -137,6 +149,10 @@ fn cli_exit_and_artifacts() {
     let text = std::fs::read_to_string(md).unwrap();
     assert!(text.contains("SECURITY-RELEVANT") && text.contains("EVERYTHING ELSE"));
     let output = Command::new(env!("CARGO_BIN_EXE_formal-coverage"))
+        .env(
+            "FORMAL_COVERAGE_STD_TARGET_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/standard-library"),
+        )
         .args([
             "gate",
             "fixtures/inventory",
@@ -149,6 +165,10 @@ fn cli_exit_and_artifacts() {
         .unwrap();
     assert_eq!(output.status.code(), Some(1));
     let output = Command::new(env!("CARGO_BIN_EXE_formal-coverage"))
+        .env(
+            "FORMAL_COVERAGE_STD_TARGET_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/standard-library"),
+        )
         .args([
             "gate",
             "fixtures/inventory",
@@ -203,6 +223,10 @@ fn baseline_schema_change_requires_explicit_acknowledgment() {
     std::fs::write(&baseline, serde_json::to_vec(&old).unwrap()).unwrap();
     for allow in [false, true] {
         let mut command = Command::new(env!("CARGO_BIN_EXE_formal-coverage"));
+        command.env(
+            "FORMAL_COVERAGE_STD_TARGET_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/standard-library"),
+        );
         command.args([
             "gate",
             "fixtures/inventory",
@@ -283,6 +307,10 @@ fn first_party_headline_and_threshold_are_independent_of_combined() {
         .iter()
         .any(|f| f.contains("first-party-security-proven")));
     let output = Command::new(env!("CARGO_BIN_EXE_formal-coverage"))
+        .env(
+            "FORMAL_COVERAGE_STD_TARGET_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/standard-library"),
+        )
         .args([
             "gate",
             "fixtures/inventory",

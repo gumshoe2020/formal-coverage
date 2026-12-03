@@ -277,6 +277,10 @@ fn size_mode_parses_and_rejects_unknown_names() {
     }
     assert!("linked".parse::<SizeMode>().is_err());
     let output = Command::new(env!("CARGO_BIN_EXE_formal-coverage"))
+        .env(
+            "FORMAL_COVERAGE_STD_TARGET_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/standard-library"),
+        )
         .args([
             "report",
             "fixtures/inventory",

@@ -79,6 +79,15 @@ pub struct Options {
     pub check_target_dir: Option<PathBuf>,
     /// Replaces `[ship] features` for this run (a consumer's resolved feature set).
     pub ship_features: Option<Vec<String>>,
+    /// Measure the Rust standard library for the Shipped tree (the CLI always does, unless a
+    /// reasoned `[standard_library] count = false` turns it off).
+    pub count_standard_library: bool,
+    /// rust-src `library` directory; default the sysroot's rust-src component.
+    pub rust_src: Option<PathBuf>,
+    /// Packaged rust-src used when the sysroot has none, only if its commit matches rustc's.
+    pub default_rust_src: Option<PathBuf>,
+    /// Where the build-std probe writes; default `<check target dir>/standard-library`.
+    pub standard_library_target_dir: Option<PathBuf>,
 }
 
 pub fn analyze(root: &Path, config_path: Option<&Path>) -> Result<Report> {
@@ -301,10 +310,19 @@ pub fn analyze_with(root: &Path, options: &Options) -> Result<Report> {
             d.source = Some(path.to_string_lossy().to_string());
         }
     }
-    crate::size::apply(root, options, &mut report)?;
+    let dwarf = crate::size::apply(root, options, &mut report)?;
     apply_dependency_rules(&config.dependencies, &mut report)?;
     if let Some(ship) = shipped(config.ship.as_ref(), options)? {
         crate::ship::apply(root, options, &ship, &mut report)?;
+    }
+    if options.count_standard_library {
+        crate::standard_library::apply(
+            root,
+            options,
+            config.standard_library.as_ref(),
+            dwarf.as_ref(),
+            &mut report,
+        );
     }
     report.security_relevant = report
         .units

@@ -27,6 +27,9 @@ pub struct ShippedTree {
     pub scope: String,
     pub first_party: Buckets,
     pub third_party: Buckets,
+    /// The Rust standard library (`origin: "rust-std"`), all unverified; zero when not counted.
+    #[serde(default)]
+    pub standard_library: Buckets,
     pub total: Buckets,
     pub receipts: usize,
     pub outside_receipts: usize,
@@ -62,8 +65,13 @@ pub fn apply(report: &mut Report, root: &Path, paths: &[PathBuf]) -> Result<()> 
             kit_binary_sha256: receipt.kit.binary_sha256,
         });
     }
-    report.shipped_tree = Some(summarize(report));
+    refresh(report);
     Ok(())
+}
+
+/// (Re)compute the Shipped tree from the report as it stands.
+pub fn refresh(report: &mut Report) {
+    report.shipped_tree = Some(summarize(report));
 }
 
 fn parse(bytes: &[u8]) -> Result<TotalsReceipt> {
@@ -312,8 +320,17 @@ fn summarize(report: &Report) -> ShippedTree {
         };
         tree.third_party.add(&buckets);
     }
+    if let Some(std) = report
+        .standard_library
+        .as_ref()
+        .filter(|s| s.counted && s.security)
+    {
+        tree.unknown_dependency_sizes += usize::from(!std.size_known);
+        tree.standard_library.unverified = std.total;
+    }
     tree.total = tree.first_party;
     tree.total.add(&tree.third_party);
+    tree.total.add(&tree.standard_library);
     tree
 }
 
@@ -336,9 +353,10 @@ pub fn markdown(report: &Report) -> String {
     } else {
         tree.total.proven as f64 * 100. / tree.total.sum() as f64
     };
-    let mut out = String::from("\n## Shipped tree\n\nSecurity-relevant shipped code: first-party plus runtime dependencies. A dependency with a line-total receipt counts its own measured buckets; its compiled lines outside the receipt and every dependency without one count as now. Informational: gates and the ratchet use first-party totals.\n\n| Part | Proven | Tested | Trusted | Unverified | Total |\n| --- | ---: | ---: | ---: | ---: | ---: |\n");
+    let mut out = String::from("\n## Shipped tree\n\nSecurity-relevant shipped code: first-party, runtime dependencies and the Rust standard library. A dependency with a line-total receipt counts its own measured buckets; its compiled lines outside the receipt and every dependency without one count as now. The standard library is all unverified. Informational: gates and the ratchet use first-party totals.\n\n| Part | Proven | Tested | Trusted | Unverified | Total |\n| --- | ---: | ---: | ---: | ---: | ---: |\n");
     out += &row("first-party", &tree.first_party);
     out += &row("third-party", &tree.third_party);
+    out += &row("standard library", &tree.standard_library);
     out += &row("shipped tree", &tree.total);
     out += &format!(
         "\nProven somewhere in the tree: {share:.2}% ({} receipts; {} dependency lines outside receipts counted unverified; {} unknown dependency sizes).\n",

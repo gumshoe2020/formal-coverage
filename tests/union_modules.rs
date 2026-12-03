@@ -89,6 +89,10 @@ fn union_is_internal_and_rejected_receipts_are_isolated() {
         .all(|r| r.accepted && r.credited_units.len() == 1));
     let json = root.join("report.json");
     let output = Command::new(env!("CARGO_BIN_EXE_formal-coverage"))
+        .env(
+            "FORMAL_COVERAGE_STD_TARGET_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/standard-library"),
+        )
         .args([
             "report",
             root.to_str().unwrap(),
@@ -285,6 +289,10 @@ fn module_hazards_are_local_and_block_the_gate() {
     let baseline_path = root.join("baseline.json");
     fs::write(&baseline_path, serde_json::to_vec(&baseline).unwrap()).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_formal-coverage"))
+        .env(
+            "FORMAL_COVERAGE_STD_TARGET_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/standard-library"),
+        )
         .args([
             "gate",
             root.to_str().unwrap(),
@@ -410,6 +418,10 @@ fn kani_receipts_keep_harness_mapping_and_bounds_independent() {
     );
     let json = root.join("kani.json");
     let out = Command::new(env!("CARGO_BIN_EXE_formal-coverage"))
+        .env(
+            "FORMAL_COVERAGE_STD_TARGET_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/standard-library"),
+        )
         .args([
             "report",
             root.to_str().unwrap(),

@@ -101,6 +101,10 @@ impl Fixture {
 
 fn cli(root: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_formal-coverage"));
+    command.env(
+        "FORMAL_COVERAGE_STD_TARGET_DIR",
+        concat!(env!("CARGO_TARGET_TMPDIR"), "/standard-library"),
+    );
     for var in common::local_env_vars() {
         command.env_remove(var);
     }
@@ -457,6 +461,15 @@ fn consumer_counts_receipt_buckets_and_keeps_first_party_bytes() {
             "{key} changed with a receipt"
         );
     }
+    // Without receipts the Shipped tree holds only std (counted since 1.14.0).
+    let unreceipted = &a["shipped_tree"];
+    assert_eq!(unreceipted["receipts"], 0);
+    assert_eq!(
+        unreceipted["standard_library"],
+        b["shipped_tree"]["standard_library"]
+    );
+    let mut a = a.clone();
+    a.as_object_mut().unwrap().remove("shipped_tree");
     let mut stripped = b.clone();
     stripped.as_object_mut().unwrap().remove("shipped_tree");
     for d in stripped["dependencies"].as_array_mut().unwrap() {
@@ -466,7 +479,6 @@ fn consumer_counts_receipt_buckets_and_keeps_first_party_bytes() {
         serde_json::to_vec(&a).unwrap(),
         serde_json::to_vec(&stripped).unwrap()
     );
-    assert!(a.get("shipped_tree").is_none());
 
     let dependency = b["dependencies"]
         .as_array()
@@ -496,17 +508,21 @@ fn consumer_counts_receipt_buckets_and_keeps_first_party_bytes() {
         .iter()
         .map(|k| tree["total"][k].as_u64().unwrap())
         .sum();
-    assert_eq!(total, first["sloc"].as_u64().unwrap() + sloc);
+    let std = tree["standard_library"]["unverified"].as_u64().unwrap();
+    assert_eq!(total, first["sloc"].as_u64().unwrap() + sloc + std);
     assert_eq!(tree["receipts"], 1);
 
     let (md_a, md_b) = (
         String::from_utf8(link.output("without", "md")).unwrap(),
         String::from_utf8(link.output("with", "md")).unwrap(),
     );
-    let start = md_b.find("\n## Shipped tree").unwrap();
-    let end = md_b.find("\n## Evidence and limitations").unwrap();
-    assert_eq!(format!("{}{}", &md_b[..start], &md_b[end..]), md_a);
-    assert!(md_b[start..end].contains("| hax_fixture 0.1.0 |"));
+    let without_tree = |md: &str| {
+        let start = md.find("\n## Shipped tree").unwrap();
+        let end = md.find("\n## Evidence and limitations").unwrap();
+        format!("{}{}", &md[..start], &md[end..])
+    };
+    assert_eq!(without_tree(&md_b), without_tree(&md_a));
+    assert!(md_b.contains("| hax_fixture 0.1.0 |"));
 }
 
 #[test]

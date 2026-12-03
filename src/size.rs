@@ -75,16 +75,21 @@ fn fall_back(d: &mut Dependency, reason: String, fallbacks: &mut Vec<SizeFallbac
     });
 }
 
-pub(crate) fn apply(root: &Path, options: &Options, report: &mut Report) -> Result<()> {
+/// Size runtime dependencies; linked-lines mode returns the binary's line table when readable.
+pub(crate) fn apply(
+    root: &Path,
+    options: &Options,
+    report: &mut Report,
+) -> Result<Option<DwarfLines>> {
     report.size_mode = options.size_mode.as_str().into();
     match options.size_mode {
         SizeMode::WholeCrate => {
             report.size_profile = "n/a (source directories)".into();
-            Ok(())
+            Ok(None)
         }
         SizeMode::CompiledFiles => {
             compiled_files(root, options, report);
-            Ok(())
+            Ok(None)
         }
         SizeMode::LinkedLines => linked_lines(root, options, report),
     }
@@ -560,7 +565,7 @@ fn debug_disabled(root: &Path) -> BTreeSet<String> {
     out
 }
 
-fn linked_lines(root: &Path, options: &Options, report: &mut Report) -> Result<()> {
+fn linked_lines(root: &Path, options: &Options, report: &mut Report) -> Result<Option<DwarfLines>> {
     let binary = options
         .binary
         .as_ref()
@@ -586,7 +591,7 @@ fn linked_lines(root: &Path, options: &Options, report: &mut Report) -> Result<(
                 );
             }
             report.size_fallbacks = fallbacks;
-            return Ok(());
+            return Ok(None);
         }
     };
     let canonical_root = root.canonicalize()?;
@@ -610,7 +615,8 @@ fn linked_lines(root: &Path, options: &Options, report: &mut Report) -> Result<(
             );
         }
         report.size_fallbacks = fallbacks;
-        return Ok(());
+        // The standard library checks its own rows: a prebuilt std carries line tables.
+        return Ok(Some(table));
     }
     // Each line-table file belongs to the dependency with the longest matching source directory.
     let dirs: Vec<Vec<String>> = report
@@ -695,7 +701,7 @@ fn linked_lines(root: &Path, options: &Options, report: &mut Report) -> Result<(
         }
     }
     report.size_fallbacks = fallbacks;
-    Ok(())
+    Ok(Some(table))
 }
 
 #[cfg(test)]

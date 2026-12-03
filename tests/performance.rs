@@ -29,6 +29,10 @@ fn large_workspace_reports_under_two_seconds() {
     fs::write(root.join("src/lib.rs"), source).unwrap();
     let start = Instant::now();
     let output = Command::new(env!("CARGO_BIN_EXE_formal-coverage"))
+        .env(
+            "FORMAL_COVERAGE_STD_TARGET_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/standard-library"),
+        )
         .arg("report")
         .arg(&root)
         .arg("--json")

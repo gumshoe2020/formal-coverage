@@ -242,6 +242,10 @@ fn cli_records_options_and_gate_exit_status() {
         ),
     ] {
         let out = Command::new(env!("CARGO_BIN_EXE_formal-coverage"))
+            .env(
+                "FORMAL_COVERAGE_STD_TARGET_DIR",
+                concat!(env!("CARGO_TARGET_TMPDIR"), "/standard-library"),
+            )
             .arg("gate")
             .arg(&root)
             .args([

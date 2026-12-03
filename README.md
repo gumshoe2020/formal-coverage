@@ -176,6 +176,70 @@ Source SLoC excludes lines containing only Rust doc comments or explicit `doc`
 attributes, including inline Verus ghost sizing. Other attributes and lines with
 real code still count.
 
+## Standard library
+
+The Rust standard library is linked into every binary, so the Shipped tree
+counts it: `core`, `alloc`, `std` and the crates std itself depends on
+(`compiler_builtins`, `hashbrown`, `std_detect`, `addr2line`, `gimli`,
+`object`, `miniz_oxide`, `rustc-demangle`, std's own `libc`, ...), plus the
+one panic runtime the shipped binary uses (`panic_abort` when the root
+manifest's `[profile.release]` sets `panic = "abort"`, else `panic_unwind`).
+`proc_macro` is not linked and not counted. Each crate is an entry with
+`origin: "rust-std"` under the report's `standard_library` (JSON) and in a
+**Standard library** section (Markdown). Every line is `unverified`; std never
+earns proof credit and is never `trusted`. Every report prints one line saying
+whether std is counted, its size mode and its total.
+
+Std is dependency-side only and has its own bucket: the Shipped tree's
+`standard_library` row, which its `total` includes. The `summary` figures
+(first-party, third-party, combined), `summary_default_rules`, proof ratios,
+units, dependencies, inputs and gates' percentage inputs are byte-identical
+with std counted or not. With std counted, every report has a Shipped tree,
+with or without `--dependency-totals` receipts.
+
+Sizing follows `--size-mode`:
+
+- `compiled-files`: the `.rs` files rustc reads when building std for the
+  report's `--target`, from the dep-info of `cargo check -Zbuild-std=std,panic_abort`
+  (or `panic_unwind`) of an empty probe crate, with `RUSTC_BOOTSTRAP=1` and the
+  toolchain's rust-src and its vendored crates, offline. The probe builds under
+  `<check-target-dir>/standard-library` (`FORMAL_COVERAGE_STD_TARGET_DIR`
+  overrides it), never in the measured project's build. Tests, benches and
+  cfg-disabled modules drop out; SLoC rules are those for dependencies, without
+  the spec/proof rules. File SLoC is cached there by content hash.
+- `linked-lines`: DWARF rows under the toolchain's `library/` (`/rustc/<commit>/library/`
+  for a prebuilt std) and std's vendored crates (`/rust/deps/NAME-VERSION/`),
+  in linked lines. Rows from non-Rust sources (C, assembly) are reported on a
+  separate informational line and not counted.
+- `whole-crate`: every `.rs` file of each crate in std's `Cargo.lock` closure,
+  plus the files its library root loads through `#[path]` (core's stdarch and
+  portable-simd).
+
+rust-src comes from `--rust-src DIR` (the `library` directory), else
+`FORMAL_COVERAGE_RUST_SRC`, else the sysroot's rust-src component
+(`rustup component add rust-src`), else a packaged default (the Nix build's,
+`FORMAL_COVERAGE_DEFAULT_RUST_SRC`) when it is for the same rustc commit. A
+rust-src that records another commit (`git-commit-hash`) is refused. Missing
+evidence never shrinks the count: if the build-std check fails, std is sized
+whole-crate from rust-src, labelled `whole-crate (fallback)`, with a warning;
+without rust-src its size is unknown, and that fails security gates like an
+unknown dependency size.
+
+JSON `standard_library.toolchain` records what was measured: the `rustc -vV`
+release line and commit hash, the sha256 of the rust-src path, and a sha256
+over the measured files (relative path and content hash).
+
+Turn counting off only with a reason (schema 3); the gate fails while the
+reason says TODO:
+
+```toml
+[standard_library]
+count = false
+reason = "Embedded no_std build; core is measured by the vendor's own report"
+```
+
+Non-Rust code linked into the binary (C libraries, libc itself) is out of scope.
+
 ## Test detection
 
 Test code is found structurally, whatever the module is named: functions with
@@ -389,8 +453,8 @@ checkout, for uncommitted changes or a HEAD other than the claimed rev.
 
 `report --dependency-totals bertie.json ...` matches each receipt to exactly
 one runtime dependency and adds a **Shipped tree** section (JSON
-`shipped_tree`, Markdown table): first-party plus third-party
-security-relevant lines by bucket. The run fails when a receipt's source
+`shipped_tree`, Markdown table): first-party, third-party and standard
+library security-relevant lines by bucket. The run fails when a receipt's source
 (full git rev or crate checksum), resolved features or target differ from
 this build's `cargo metadata` and `Cargo.lock`, when it comes from another kit
 version, when two receipts name the same package, or when it claims more lines
@@ -414,7 +478,11 @@ nix develop .#hax-fstar
 ```
 
 The binary builds from `Cargo.lock`, takes its version from `Cargo.toml` and
-runs the full test suite. `flake.lock`
+runs the full test suite. It carries rust-src for nixpkgs' rustc (`.#rustSrc`:
+`library/`, the crates.io sources it pins and `git-commit-hash`, extracted from
+the rustc source nixpkgs builds from), so a consumer building with that rustc,
+such as a `nix build` coverage derivation, counts the standard library in
+compiled-files mode with no extra setup. `flake.lock`
 pins nixpkgs to the `nixos-26.05` release branch. The verification shell uses
 hax `5ccf89dd2e996c9f88f2267eaa2a64739c4ca41a` and its pinned F* `2025.10.06`,
 Z3 `4.13.3`, and Rust `nightly-2025-11-08`, matching bertie-tls's proof toolchain.

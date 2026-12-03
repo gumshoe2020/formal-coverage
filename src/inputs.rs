@@ -61,6 +61,7 @@ struct ConfigV3 {
     dependencies: BTreeMap<String, DependencyRule>,
     #[serde(default)]
     dependency_sources: BTreeMap<String, PathBuf>,
+    standard_library: Option<crate::standard_library::StandardLibraryConfig>,
 }
 
 /// Either schema, normalized. Schema-2 overrides carry no reason.
@@ -76,6 +77,8 @@ pub(crate) struct Inputs {
     pub exclude: Vec<(String, Option<String>)>,
     pub dependencies: Vec<(String, DependencyRule)>,
     pub dependency_sources: BTreeMap<String, PathBuf>,
+    /// Not an `InputRecord`: it never moves first-party or dependency figures.
+    pub standard_library: Option<crate::standard_library::StandardLibraryConfig>,
 }
 
 /// One explicit input as applied, for the report's Inputs section.
@@ -131,6 +134,7 @@ pub(crate) fn load(path: &Path) -> Result<Inputs> {
             exclude: config.not_security.into_iter().map(|p| (p, None)).collect(),
             dependencies: vec![],
             dependency_sources: config.dependency_sources,
+            standard_library: None,
         });
     }
     let config: ConfigV3 =
@@ -147,6 +151,12 @@ pub(crate) fn load(path: &Path) -> Result<Inputs> {
     }
     if let Some(ratio) = &config.proof_ratio {
         ratio.range()?;
+    }
+    if let Some(std) = &config.standard_library {
+        anyhow::ensure!(
+            std.count || !std.reason.trim().is_empty(),
+            "[standard_library] count = false needs a non-empty reason"
+        );
     }
     for rule in config
         .security
@@ -190,6 +200,7 @@ pub(crate) fn load(path: &Path) -> Result<Inputs> {
             .collect(),
         dependencies: config.dependencies.into_iter().collect(),
         dependency_sources: config.dependency_sources,
+        standard_library: config.standard_library,
     })
 }
 

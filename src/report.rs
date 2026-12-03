@@ -637,6 +637,7 @@ pub fn markdown(r: &Report) -> String {
             run.trusted_sites.iter().map(|(f,l,k)|format!("{}:{l} {}",cell(f),cell(k))).collect::<Vec<_>>().join("; "),
             run.escape_sites.iter().map(|(f,l,k)|format!("{}:{l} {}",cell(f),cell(k))).collect::<Vec<_>>().join("; ")));
     }
+    out.push_str(&crate::standard_library::markdown(r));
     out.push_str(&crate::shipped_tree::markdown(r));
     out.push_str("\n## Evidence and limitations\n\n");
     for w in &r.warnings {
@@ -655,10 +656,11 @@ pub fn markdown(r: &Report) -> String {
         1,
     );
     format!(
-        "{} Ghost lines: `{}`;\n\n{}{}\n\n{out}",
+        "{} Ghost lines: `{}`;\n\n{}{}{}\n\n{out}",
         size_line(r),
         r.ghost_lines.as_str(),
         fallback_block(r),
+        crate::standard_library::summary_line(r),
         lines[0]
     )
 }
@@ -712,7 +714,7 @@ fn inputs_section(r: &Report, s: &Summary, d: &Summary) -> String {
     out.push('\n');
     out
 }
-fn cell(s: &str) -> String {
+pub(crate) fn cell(s: &str) -> String {
     s.replace('|', "\\|").replace(['\n', '\r'], " ")
 }
 fn label(security: bool) -> &'static str {
@@ -787,6 +789,7 @@ pub fn gate_with_schema_change(
     if s.all.security_relevant.unknown_dependency_sizes > 0 {
         failures.push("security coverage incomplete: unknown dependency SLoC".into());
     }
+    failures.extend(standard_library_failures(r));
     if r.escape_hatches
         .iter()
         .any(|e| e.first_party && e.unit.ends_with("::<file-scope>"))
@@ -846,6 +849,22 @@ pub fn gate_with_schema_change(
         }
     }
     Ok(failures)
+}
+/// An unknown standard library size blocks like an unknown dependency size; a TODO opt-out
+/// reason blocks like any TODO input.
+fn standard_library_failures(r: &Report) -> Vec<String> {
+    let Some(std) = &r.standard_library else {
+        return vec![];
+    };
+    let mut failures = vec![];
+    if std.counted && std.security && !std.size_known {
+        failures.push("security coverage incomplete: unknown standard library size".into());
+    }
+    if std.reason.as_deref().is_some_and(crate::todo_reason) {
+        failures
+            .push("[standard_library] has a TODO reason; replace it with the justification".into());
+    }
+    failures
 }
 fn validate(r: &Report) -> Result<()> {
     anyhow::ensure!(

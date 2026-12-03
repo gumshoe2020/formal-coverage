@@ -1,6 +1,6 @@
 [package]
 name = "formal-coverage"
-version = "1.13.3"
+version = "1.14.0"
 edition = "2021"
 license = "MIT"
 
@@ -21,3 +21,11 @@ rustc-demangle = "0.1"
 
 [workspace]
 exclude = ["fixtures/inventory", "fixtures/classification", "fixtures/evidence"]
+
+# Standard library sizing tokenizes ~400k lines (cached by content hash after the first run);
+# unoptimized, the first run takes minutes in debug test builds.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

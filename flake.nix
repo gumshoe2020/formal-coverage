@@ -23,13 +23,23 @@
       packages = forAllSystems (system:
         let
           pkgs = import nixpkgs { inherit system; };
+          rustSrc = pkgs.callPackage ./nix/rust-src.nix { };
           formal-coverage = pkgs.rustPlatform.buildRustPackage {
             pname = "formal-coverage";
             version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).package.version;
             src = pkgs.lib.cleanSource self;
             cargoLock.lockFile = ./Cargo.lock;
             doCheck = true;
+            nativeBuildInputs = [ pkgs.makeWrapper ];
             nativeCheckInputs = [ pkgs.git ];
+            # Standard library sizing needs the pinned rustc's rust-src, which the sysroot lacks.
+            FORMAL_COVERAGE_RUST_SRC = "${rustSrc}/library";
+            # Consumers get it too; used only when their rustc is this one (same commit).
+            postInstall = ''
+              wrapProgram $out/bin/formal-coverage \
+                --set-default FORMAL_COVERAGE_DEFAULT_RUST_SRC ${rustSrc}/library
+            '';
+            passthru = { inherit rustSrc; };
             # The default check hook sets CARGO_BUILD_TARGET on the test process,
             # redirecting nested fixture builds away from their native layout.
             checkPhase = ''
@@ -45,7 +55,7 @@
               platforms = systems;
             };
           };
-        in { inherit formal-coverage; default = formal-coverage; });
+        in { inherit formal-coverage rustSrc; default = formal-coverage; });
 
       apps = forAllSystems (system: {
         default = {

@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.14.0 — 2026-12-03
+
+The Rust standard library is now counted. It is linked into every binary but
+appeared nowhere, so the Shipped tree's "total" overclaimed. Every report now
+measures `core`, `alloc`, `std`, the crates std depends on and the shipped
+panic runtime, one entry per crate with `origin: "rust-std"`, all
+`unverified`, in a new `standard_library` section and a `standard_library`
+row of the Shipped tree that its total includes. With std counted, every
+report has a Shipped tree, receipts or not. In compiled-files mode the files
+come from the dep-info of a `cargo check -Zbuild-std` of an empty probe crate
+for the report's target (measurement only); linked-lines mode reads std's
+DWARF rows and lists non-Rust linked lines on a separate informational line.
+If build-std fails, std is sized whole-crate from rust-src with a warning;
+without rust-src its size is unknown and security gates fail. JSON records
+the toolchain commit, a rust-src path hash and a digest of the measured
+files. `[standard_library] count = false` with a reason turns it off.
+
+First-party totals, `summary`, `summary_default_rules`, proof ratios, units,
+dependencies and inputs are byte-identical with std counted or not; only
+the Shipped tree changes. New flag `--rust-src DIR`. The Nix package carries
+rust-src for its own rustc, so `nix build` consumers count std with no setup.
+Debug builds now use `opt-level = 1` (std sizing tokenizes about 400k lines).
+
 ## 1.13.3 — 2026-11-29
 
 The coverage ratchet now reads maintainer exceptions only from a line that is
