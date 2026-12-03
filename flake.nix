@@ -40,12 +40,14 @@
                 --set-default FORMAL_COVERAGE_DEFAULT_RUST_SRC ${rustSrc}/library
             '';
             passthru = { inherit rustSrc; };
+            # A wall-clock limit measures the build machine's load (shared CI runners), not the package.
+            checkFlags = [ "--skip" "large_workspace_reports_under_two_seconds" "--exact" ];
             # The default check hook sets CARGO_BUILD_TARGET on the test process,
             # redirecting nested fixture builds away from their native layout.
             checkPhase = ''
               runHook preCheck
               env -u CARGO_BUILD_TARGET cargo test --release --offline --locked \
-                --target ${pkgs.stdenv.hostPlatform.rust.rustcTarget} -- --include-ignored
+                --target ${pkgs.stdenv.hostPlatform.rust.rustcTarget} -- --include-ignored $checkFlags
               runHook postCheck
             '';
             meta = {

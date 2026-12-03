@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.14.1 — 2026-12-03
+
+The Nix package build no longer runs the timing test that requires a
+7,000-unit report to finish in under two seconds. Projects that build
+formal-coverage with Nix on busy shared CI runners saw it fail (about five
+seconds while Nix compiled other packages alongside it), which failed the whole
+build. That measured the machine's load, not formal-coverage. Every other test
+still runs in the Nix build, and the timing test is still there to run by hand
+as the release performance check
+(`cargo test --release --test performance -- --ignored`).
+
 ## 1.14.0 — 2026-12-03
 
 The Rust standard library is now counted. It is linked into every binary but
